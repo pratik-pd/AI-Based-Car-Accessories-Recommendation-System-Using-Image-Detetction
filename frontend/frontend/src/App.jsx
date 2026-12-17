@@ -8,6 +8,8 @@ import Cart from "./pages/Cart";
 import DetectDamage from "./pages/DetectDamage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Dashboard from "./pages/Dashboard";
+import UserProfile from "./pages/UserProfile";
+import Checkout from "./pages/Checkout";
 
 // Admin imports
 import AdminLayout from "./components/AdminLayout";
@@ -64,6 +66,24 @@ function App() {
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <UserProfile />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/checkout"
+        element={
+          <ProtectedRoute>
+            <Checkout />
           </ProtectedRoute>
         }
       />

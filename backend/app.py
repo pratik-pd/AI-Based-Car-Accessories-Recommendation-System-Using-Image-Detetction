@@ -1,24 +1,30 @@
+import os
+from dotenv import load_dotenv
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 
+load_dotenv()
+
 from ultralytics import YOLO
-from PIL import Image
+from PIL import Image as PILImage
 
 from db import (users_collection, reports_collection, accessories_collection, orders_collection)
 from bson import ObjectId
 
 import razorpay
 
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
+
 client = razorpay.Client(
     auth=(
-        "rzp_test_SzoFHt38620ZOw",
-        "QFopmOVf7BAlbyYFth4m820V"
+        RAZORPAY_KEY_ID,
+        RAZORPAY_KEY_SECRET
     )
 )
 import cv2
 import bcrypt
 import io
-import os
 from reportlab.platypus import (
     SimpleDocTemplate,
     Paragraph,
@@ -39,8 +45,8 @@ from email.mime.base import MIMEBase
 from email.mime.text import MIMEText
 from email import encoders
 
-EMAIL_ADDRESS = "p03096840@gmail.com"
-EMAIL_PASSWORD = "gcfg xork akmh oyyn"
+EMAIL_ADDRESS = os.environ.get("EMAIL_ADDRESS", "")
+EMAIL_PASSWORD = os.environ.get("EMAIL_PASSWORD", "")
 
 # =========================
 # CREATE APP
@@ -400,7 +406,7 @@ def predict():
 
         img_bytes = file.read()
 
-        image = Image.open(
+        image = PILImage.open(
             io.BytesIO(img_bytes)
         )
 
@@ -423,8 +429,7 @@ def predict():
 
         prediction_path = f"static/{filename}"
 
-        # from PIL import Image
-        Image.fromarray(annotated_image).save(prediction_path)
+        PILImage.fromarray(annotated_image).save(prediction_path)
 
         detections = []
 
@@ -1361,6 +1366,115 @@ def admin_accessory_detail(acc_id):
             return jsonify({"success": True, "message": "Accessory deleted successfully."})
         except Exception as e:
             return jsonify({"success": False, "message": str(e)}), 500
+
+# =========================
+# USER PROFILE - GET
+# =========================
+@app.route("/profile/<user_id>", methods=["GET"])
+def get_profile(user_id):
+    try:
+        user = users_collection.find_one({"_id": ObjectId(user_id)})
+        if not user:
+            return jsonify({"success": False, "message": "User not found"}), 404
+
+        profile = {
+            "name": user.get("name", ""),
+            "email": user.get("email", ""),
+            "phone": user.get("phone", ""),
+            "car_make": user.get("car_make", ""),
+            "car_model": user.get("car_model", ""),
+            "car_year": user.get("car_year", ""),
+            "vehicle_reg": user.get("vehicle_reg", ""),
+            "chassis_number": user.get("chassis_number", ""),
+            "fuel_type": user.get("fuel_type", ""),
+            "created_at": user.get("created_at", ""),
+            "role": user.get("role", "user"),
+        }
+        return jsonify({"success": True, "profile": profile})
+
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+# =========================
+# USER PROFILE - UPDATE
+# =========================
+@app.route("/profile/<user_id>", methods=["PUT"])
+def update_profile(user_id):
+    try:
+        data = request.get_json()
+        allowed_fields = [
+            "name", "phone",
+            "car_make", "car_model", "car_year",
+            "vehicle_reg", "chassis_number", "fuel_type"
+        ]
+        update_fields = {k: data[k] for k in allowed_fields if k in data}
+
+        users_collection.update_one(
+            {"_id": ObjectId(user_id)},
+            {"$set": update_fields}
+        )
+        return jsonify({"success": True, "message": "Profile updated successfully."})
+
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+# =========================
+# CHANGE PASSWORD
+# =========================
+@app.route("/change-password", methods=["POST"])
+def change_password():
+    try:
+        data = request.get_json()
+        user_id = data.get("user_id")
+        current_password = data.get("current_password")
+        new_password = data.get("new_password")
+
+        if not user_id or not current_password or not new_password:
+            return jsonify({"success": False, "message": "All fields are required."}), 400
+
+        user = users_collection.find_one({"_id": ObjectId(user_id)})
+        if not user:
+            return jsonify({"success": False, "message": "User not found."}), 404
+
+        if not bcrypt.checkpw(current_password.encode("utf-8"), user["password"]):
+            return jsonify({"success": False, "message": "Current password is incorrect."}), 401
+
+        hashed_new = bcrypt.hashpw(new_password.encode("utf-8"), bcrypt.gensalt())
+        users_collection.update_one(
+            {"_id": ObjectId(user_id)},
+            {"$set": {"password": hashed_new}}
+        )
+        return jsonify({"success": True, "message": "Password changed successfully."})
+
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+# =========================
+# USER ORDERS
+# =========================
+@app.route("/orders/user/<user_id>", methods=["GET"])
+def get_user_orders(user_id):
+    try:
+        orders = list(orders_collection.find({"user_id": user_id}).sort("_id", -1))
+        order_list = []
+        for o in orders:
+            order_list.append({
+                "id": str(o["_id"]),
+                "order_id": o.get("order_id"),
+                "payment_id": o.get("payment_id"),
+                "amount": o.get("amount"),
+                "items": o.get("items", []),
+                "status": o.get("status", "Paid"),
+                "created_at": o.get("created_at")
+            })
+        return jsonify({"success": True, "orders": order_list})
+
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
 
 # =========================
 # RUN SERVER

@@ -28,3 +28,8 @@ backend/static/*.pdf
 
 # Local environment files
 .env
+.env.*
+!.env.example
+
+# Personal run notes
+howtorun/

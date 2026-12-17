@@ -1,6 +1,10 @@
+import os
+from dotenv import load_dotenv
 from pymongo import MongoClient
 
-MONGO_URI = "mongodb+srv://Pratik191801:PratikP191801@aivehicle.njxo0vr.mongodb.net/?appName=AIVehicle"
+load_dotenv()
+
+MONGO_URI = os.environ.get("MONGO_URI", "mongodb://127.0.0.1:27017/")
 
 client = MongoClient(MONGO_URI)
 
