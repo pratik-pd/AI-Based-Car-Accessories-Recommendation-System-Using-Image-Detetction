@@ -33,3 +33,6 @@ backend/static/*.pdf
 
 # Personal run notes
 howtorun/
+
+# Production build files
+**/dist/

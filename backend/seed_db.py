@@ -1,3 +1,4 @@
+import os
 import bcrypt
 from datetime import datetime
 from db import users_collection, accessories_collection
@@ -201,14 +202,26 @@ def seed_accessories():
 
 def create_admin():
     print("Checking admin account...")
-    admin_email = "admin@vehicle.com"
+
+    admin_email = os.getenv("ADMIN_EMAIL")
+    admin_password = os.getenv("ADMIN_PASSWORD")
+
+    if not admin_email or not admin_password:
+        raise ValueError(
+            "ADMIN_EMAIL and ADMIN_PASSWORD must be configured in backend/.env"
+        )
+
+    if len(admin_password) < 12:
+        raise ValueError("ADMIN_PASSWORD must be at least 12 characters long.")
+
+    hashed_password = bcrypt.hashpw(
+        admin_password.encode("utf-8"),
+        bcrypt.gensalt()
+    )
+
     admin_user = users_collection.find_one({"email": admin_email})
-    
+
     if not admin_user:
-        print(f"Creating default admin account ({admin_email})...")
-        password = "***REMOVED***"
-        hashed_password = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt())
-        
         users_collection.insert_one({
             "name": "System Admin",
             "email": admin_email,
@@ -216,14 +229,16 @@ def create_admin():
             "role": "admin",
             "created_at": str(datetime.now())
         })
-        print("Admin user created successfully! (Email: admin@vehicle.com, Password: ***REMOVED***)")
+        print("Admin account created successfully.")
     else:
-        print("Admin user already exists. Ensuring admin role is active...")
         users_collection.update_one(
             {"email": admin_email},
-            {"$set": {"role": "admin"}}
+            {"$set": {
+                "password": hashed_password,
+                "role": "admin"
+            }}
         )
-        print("Admin role verified.")
+        print("Admin account password and role updated successfully.")
 
 if __name__ == "__main__":
     seed_accessories()
